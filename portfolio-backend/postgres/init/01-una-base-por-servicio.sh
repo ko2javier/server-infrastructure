@@ -21,9 +21,14 @@ CREATE ROLE :"usuario" LOGIN PASSWORD :'clave';
 CREATE DATABASE :"base" OWNER :"usuario";
 REVOKE CONNECT ON DATABASE :"base" FROM PUBLIC;
 \c :"base"
--- citext: texto que compara sin distinguir mayusculas, como la collation de
--- MySQL que tenian estas tablas. Es "trusted" desde Postgres 13, pero se crea
--- aqui como superusuario para que ningun servicio dependa de ese detalle.
+-- citext: texto que compara sin distinguir mayusculas. Se creo pensando en
+-- imitar la collation _ci de MySQL, y NO sirve para eso con todos los
+-- drivers: medido el 2026-11-28, SQLAlchemy + asyncpg manda cada parametro
+-- como $1::VARCHAR, y citext = varchar distingue mayusculas. pharma usa en su
+-- lugar una collation ICU no determinista, declarada en su propio esquema
+-- (pharma_back_py/tests/schema.sql). Se deja la extension porque ya existe en
+-- las cuatro bases y no estorba; antes de usarla en un servicio, medirlo con
+-- su driver.
 CREATE EXTENSION IF NOT EXISTS citext;
 -- En Postgres 15+ el esquema public ya no deja crear tablas a cualquiera;
 -- se lo damos al dueno de la base, que es el unico que debe hacerlo.
