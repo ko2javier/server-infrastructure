@@ -99,6 +99,13 @@ services:
       - "127.0.0.1:4000:4000"
     env_file:
       - .env
+      # Desde el 2026-11-28: la conexion a SU base de ko2-postgres (DB_URL,
+      # DB_USERNAME, DB_PASSWORD). Va DESPUES de .env, y en compose el ultimo
+      # fichero gana: pisa el DB_URL comun, que apuntaba al MySQL de Aiven
+      # (weatherdb) que compartian auth, currency y kafka-events. Solo este
+      # contenedor lo lee, asi que no ve las credenciales de los otros dos.
+      # Vive solo en el servidor (ver .gitignore).
+      - .env.auth
     restart: unless-stopped
     depends_on:
       redis:
@@ -122,6 +129,13 @@ services:
       - "127.0.0.1:5000:5000"
     env_file:
       - .env
+      # Desde el 2026-11-28: la conexion a SU base de ko2-postgres (DB_URL,
+      # DB_USERNAME, DB_PASSWORD). Va DESPUES de .env, y en compose el ultimo
+      # fichero gana: pisa el DB_URL comun, que apuntaba al MySQL de Aiven
+      # (weatherdb) que compartian auth, currency y kafka-events. Solo este
+      # contenedor lo lee, asi que no ve las credenciales de los otros dos.
+      # Vive solo en el servidor (ver .gitignore).
+      - .env.currency
     restart: unless-stopped
     depends_on:
       auth-service:
@@ -187,6 +201,13 @@ services:
       - "127.0.0.1:6001:6001"
     env_file:
       - .env
+      # Desde el 2026-11-28: la conexion a SU base de ko2-postgres (DB_URL,
+      # DB_USERNAME, DB_PASSWORD). Va DESPUES de .env, y en compose el ultimo
+      # fichero gana: pisa el DB_URL comun, que apuntaba al MySQL de Aiven
+      # (weatherdb) que compartian auth, currency y kafka-events. Solo este
+      # contenedor lo lee, asi que no ve las credenciales de los otros dos.
+      # Vive solo en el servidor (ver .gitignore).
+      - .env.kafka-events
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     restart: unless-stopped

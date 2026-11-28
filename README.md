@@ -40,7 +40,7 @@ graph TD
 
     EVT --> DB
 
-    AUTH --> DB[("MySQL<br/>Aiven Cloud")]
+    AUTH --> DB[("PostgreSQL 18<br/>self-hosted · no public port")]
     API --> DB
     AUTH --> RD
     API --> RD
@@ -67,7 +67,7 @@ graph TD
 | Auth Service | Spring Boot 3 · JWT HS256 · BCrypt | Isolated auth boundary; token blacklist in Redis covers logout without server state |
 | API Service | Spring Boot 3 · JPA · RestTemplate | Business logic and cache isolated from auth; independently deployable |
 | Events | Apache Kafka 3.7 (KRaft) | Audit logging off the request path — producers fire-and-forget, the consumer replays from its last offset after a restart. KRaft mode drops the ZooKeeper dependency |
-| Database | MySQL on Aiven → **PostgreSQL 18, self-hosted** (migration in progress, Nov–Dec 2026) | Aiven is retiring its free MySQL plan on 21 Dec 2026, deleting data and backups. The replacement runs as a container on the same host with no published port, one database and one role per service (`REVOKE CONNECT … FROM PUBLIC`), and a nightly `pg_dump` copied off the server |
+| Database | **PostgreSQL 18, self-hosted** (migrated from MySQL on Aiven in November 2026) | Aiven is retiring its free MySQL plan on 21 Dec 2026, deleting data and backups. The replacement runs as a container on the same host with no published port, one database and one role per service (`REVOKE CONNECT … FROM PUBLIC`), and a nightly `pg_dump` copied off the server |
 | Cache | Redis 7.2 — self-hosted container | Two distinct concerns: token blacklist (Gateway + Auth) and data TTL (API Service). Moved off managed hosting in October 2026: it sits on the same Compose network as its only three clients, so it needs no public port, and both workloads are TTL-bound — nothing in it is worth paying to have replicated |
 | Observability | Prometheus + Grafana | Production metrics — request rate, p95 latency, JVM heap, error rates per service |
 | Infrastructure | Hetzner VPS CX23 | Best cost/performance ratio in Europe for this workload |
@@ -235,7 +235,7 @@ Each microservice repo has its own GitHub Actions workflow. On push to its main 
 
 The workflows call `docker compose` (v2). The VPS also has the abandoned v1 at `/usr/bin/docker-compose`, which crashes with `KeyError: 'ContainerConfig'` when recreating a container whose image was built by a modern Docker — the fault that silently broke every KO2 Hub deploy between May and October 2026. A shim at `/usr/local/bin/docker-compose` forwards any remaining v1 call to v2.
 
-Prometheus, Grafana and the Kafka broker are started once with `docker compose up -d prometheus grafana kafka redis postgres` and persist via named volumes (`prometheus_data`, `grafana_data`, `kafka_data`, `redis_data`, `postgres_data`). Postgres needs two things that are not in this repo: the external network (`docker network create ko2-db`, shared with services from other Compose projects) and `portfolio-backend/.env.postgres` with its passwords. Its init script creates the per-service databases only on the first start with an empty volume. `ko2-kafka-events` waits on the broker's healthcheck before starting, so the broker must be up first.
+Prometheus, Grafana and the Kafka broker are started once with `docker compose up -d prometheus grafana kafka redis postgres` and persist via named volumes (`prometheus_data`, `grafana_data`, `kafka_data`, `redis_data`, `postgres_data`). Postgres needs two things that are not in this repo: the external network (`docker network create ko2-db`, shared with services from other Compose projects) and `portfolio-backend/.env.postgres` with its passwords. Its init script creates the per-service databases only on the first start with an empty volume. Each database client gets its own connection from a per-service file (`.env.auth`, `.env.currency`, `.env.kafka-events`, also server-only) listed after the shared `.env`, so it overrides the shared `DB_URL` and no container can read another service's database password. `ko2-kafka-events` waits on the broker's healthcheck before starting, so the broker must be up first.
 
 **`prometheus.yml` is bind-mounted as a single file**, so it is bound to an inode. `git pull` replaces the file rather than editing it, which leaves the running container reading the old one — and `POST /-/reload` then returns 200 after reloading stale config. Changing it requires `docker compose up -d --force-recreate prometheus`, not a reload.
 

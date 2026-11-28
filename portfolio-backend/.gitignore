@@ -1,2 +1,5 @@
 .env
 .env.postgres
+.env.auth
+.env.currency
+.env.kafka-events
