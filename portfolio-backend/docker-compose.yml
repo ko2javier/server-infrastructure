@@ -46,6 +46,41 @@ services:
       timeout: 5s
       retries: 5
 
+  postgres:
+    # Desde el 2026-11-28. Sustituye al MySQL de Aiven, cuyo plan gratis se
+    # apaga el 21/12/2026 borrando datos y copias. Es la primera base de datos
+    # que vive en este servidor; hasta ahora todas estaban fuera.
+    #
+    # Version exacta, no "18" ni "latest": una etiqueta flotante cambiaria de
+    # version menor al recrear el contenedor sin que nadie lo decidiera. La 18
+    # y no la 19.0 porque la 19 acaba de salir y la 18 lleva un ano de fixes.
+    image: postgres:18.7-alpine
+    container_name: ko2-postgres
+    restart: unless-stopped
+    # SIN "ports". No escucha en el host, ni siquiera en 127.0.0.1: sus
+    # clientes llegan por las redes de Docker. Para mirar dentro, desde el
+    # servidor: docker exec -it ko2-postgres psql -U postgres
+    env_file:
+      # Solo este servicio lee .env.postgres (contrasenas del superusuario y de
+      # cada servicio). Si fuera en .env, las verian los siete contenedores.
+      - .env.postgres
+    volumes:
+      # La imagen 18 guarda los datos en /var/lib/postgresql/18/docker y
+      # declara el volumen en /var/lib/postgresql. Montar /var/lib/postgresql/data,
+      # como en las versiones viejas, dejaria los datos fuera del volumen.
+      - postgres_data:/var/lib/postgresql
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      # default: la red de este compose (auth, currency, kafka-events).
+      # ko2-db: la que comparte con servicios de OTROS compose (pharma-py).
+      - default
+      - ko2-db
+
   auth-service:
     # Desde el 2026-10-18 la imagen la construye GitHub Actions y se baja de
     # ghcr.io (ver el servicio gateway, mas abajo, para el porque). AUTH_TAG lo
@@ -206,3 +241,12 @@ volumes:
   redis_data:
   prometheus_data:
   grafana_data:
+  postgres_data:
+
+networks:
+  # external: la red existe fuera de este compose y no la crea ni la borra un
+  # "docker compose down". Asi pharma-py, que tiene su propio compose en otra
+  # carpeta, puede unirse a ella y llegar a la base como "postgres". En una
+  # maquina nueva hay que crearla una vez: docker network create ko2-db
+  ko2-db:
+    external: true
